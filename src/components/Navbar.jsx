@@ -1,9 +1,42 @@
 import { Link, useLocation } from 'react-router-dom';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import clsx from 'clsx';
 import { Menu, X, Sun, Moon } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import logoImg from '../assets/rij_new_white_bg_full.jpeg';
+import updatesConfig from '../data/updates.json';
+import journalData from '../data/journal.json';
+
+function getLatestSectionPath() {
+  const windowDays = updatesConfig.windowDays ?? 28;
+  const now = new Date();
+  const cutoffMs = now.getTime() - windowDays * 24 * 60 * 60 * 1000;
+
+  const sectionDates = { ...updatesConfig.sections };
+
+  // Auto-detect latest journal entry date so Admin Panel posts highlight automatically
+  if (Array.isArray(journalData) && journalData.length > 0) {
+    const latestJournalDate = journalData.reduce((max, entry) => {
+      return entry.date && entry.date > max ? entry.date : max;
+    }, '');
+    if (latestJournalDate && (!sectionDates['/journal'] || latestJournalDate > sectionDates['/journal'])) {
+      sectionDates['/journal'] = latestJournalDate;
+    }
+  }
+
+  let latestPath = null;
+  let latestTime = -Infinity;
+
+  for (const [path, dateStr] of Object.entries(sectionDates)) {
+    const t = new Date(`${dateStr}T00:00:00`).getTime();
+    if (!Number.isNaN(t) && t >= cutoffMs && t <= now.getTime() + 86400000 && t > latestTime) {
+      latestTime = t;
+      latestPath = path;
+    }
+  }
+
+  return latestPath;
+}
 
 export default function Navbar() {
   const [isOpen, setIsOpen] = useState(false);
@@ -25,6 +58,8 @@ export default function Navbar() {
       localStorage.setItem('theme', 'light');
     }
   }, [isDark]);
+
+  const latestSectionPath = useMemo(() => getLatestSectionPath(), []);
 
   const navLinks = [
     { name: 'Home', path: '/' },
@@ -116,18 +151,31 @@ export default function Navbar() {
       </Link>
       <div className="bg-background border-2 border-primary hidden md:flex items-center">
         <div className="flex items-center space-x-6 lg:space-x-12 px-6 py-3 border-r-2 border-primary">
-          {navLinks.map((link) => (
-            <Link
-              key={link.name}
-              to={link.path}
-              className={clsx(
-                'transition-colors duration-200 text-lg md:text-xl font-bold hover:text-foreground/70',
-                location.pathname === link.path ? 'text-primary' : 'text-primary/70'
-              )}
-            >
-              {link.name}
-            </Link>
-          ))}
+          {navLinks.map((link) => {
+            const isLatest = link.path === latestSectionPath;
+            return (
+              <Link
+                key={link.name}
+                to={link.path}
+                title={isLatest ? 'Recently updated' : undefined}
+                className={clsx(
+                  'relative inline-flex items-center transition-colors duration-200 text-lg md:text-xl font-bold hover:text-foreground/70',
+                  location.pathname === link.path ? 'text-primary' : 'text-primary/70'
+                )}
+              >
+                <span>{link.name}</span>
+                {isLatest && (
+                  <span
+                    className="relative -top-2 ml-1 flex h-2.5 w-2.5"
+                    aria-label="Recently updated"
+                  >
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500 ring-2 ring-background" />
+                  </span>
+                )}
+              </Link>
+            );
+          })}
         </div>
         <button
           onClick={() => setIsDark(!isDark)}
@@ -157,16 +205,25 @@ export default function Navbar() {
       {isOpen && (
         <div className="absolute top-16 right-4 md:hidden bg-background border-2 border-primary w-56 shadow-[8px_8px_0px_var(--shadow-color)] z-[100]">
           <div className="flex flex-col py-2">
-            {navLinks.map((link) => (
-              <Link
-                key={link.name}
-                to={link.path}
-                onClick={() => setIsOpen(false)}
-                className="px-4 py-3 text-lg font-bold text-primary hover:bg-primary/10 border-b border-primary/20 last:border-0"
-              >
-                {link.name}
-              </Link>
-            ))}
+            {navLinks.map((link) => {
+              const isLatest = link.path === latestSectionPath;
+              return (
+                <Link
+                  key={link.name}
+                  to={link.path}
+                  onClick={() => setIsOpen(false)}
+                  className="px-4 py-3 text-lg font-bold text-primary hover:bg-primary/10 border-b border-primary/20 last:border-0 flex items-center justify-between"
+                >
+                  <span>{link.name}</span>
+                  {isLatest && (
+                    <span className="relative flex h-2.5 w-2.5" aria-label="Recently updated">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75" />
+                      <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
+                    </span>
+                  )}
+                </Link>
+              );
+            })}
           </div>
         </div>
       )}

@@ -321,42 +321,114 @@ function Lightbox({ items, startIndex, onClose }) {
 }
 
 /* ── Single journal entry card ───────────────────────────── */
-/* ── Single journal entry card ───────────────────────────── */
-function JournalEntry({ entry }) {
+function JournalEntry({ entry, remoteStats, isPersistent, statsLoaded, onUpdateStats }) {
   const key = `journal_${entry.id}`;
 
-  /* Views — increment once per browser session per entry */
-  const [views, setViews] = useState(() => getLS(`${key}_views`, 0));
+  /* Per-visitor vote memory (only remembers whether THIS visitor liked/disliked) */
+  const [vote, setVote] = useState(() => getLS(`${key}_vote`, null));
+  const [localFallback, setLocalFallback] = useState(() => ({
+    views: getLS(`${key}_views`, 0),
+    likes: getLS(`${key}_likes`, 0),
+    dislikes: getLS(`${key}_dislikes`, 0),
+    shares: getLS(`${key}_shares`, 0),
+  }));
+
+  const stats = isPersistent && remoteStats
+    ? remoteStats
+    : localFallback;
+
+  const views = stats.views ?? 0;
+  const likes = stats.likes ?? 0;
+  const dislikes = stats.dislikes ?? 0;
+  const shares = stats.shares ?? 0;
+
+  /* Views — increment once per browser session per entry once stats have loaded */
+  const viewRecordedRef = useRef(false);
   useEffect(() => {
+    if (!statsLoaded || viewRecordedRef.current) return;
     const seen = sessionStorage.getItem(`${key}_seen`);
-    if (!seen) {
-      const next = views + 1;
-      setViews(next);
-      setLS(`${key}_views`, next);
-      sessionStorage.setItem(`${key}_seen`, '1');
+    if (seen) return;
+
+    viewRecordedRef.current = true;
+    sessionStorage.setItem(`${key}_seen`, '1');
+
+    if (isPersistent) {
+      fetch('/api/journal-stats', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ entryId: entry.id, action: 'view' }),
+      })
+        .then((r) => r.json())
+        .then((data) => {
+          if (data?.persistent && data?.stats) {
+            onUpdateStats(entry.id, data.stats);
+          }
+        })
+        .catch(() => {});
+    } else {
+      queueMicrotask(() => {
+        setLocalFallback((prev) => {
+          const next = { ...prev, views: prev.views + 1 };
+          setLS(`${key}_views`, next.views);
+          return next;
+        });
+      });
     }
-  }, []);
+  }, [statsLoaded, isPersistent, entry.id, key, onUpdateStats]);
 
   /* Likes / Dislikes */
-  const [vote, setVote] = useState(() => getLS(`${key}_vote`, null)); 
-  const [likes, setLikes] = useState(() => getLS(`${key}_likes`, 0));
-  const [dislikes, setDislikes] = useState(() => getLS(`${key}_dislikes`, 0));
+  const handleVote = async (type) => {
+    const prevVote = vote;
+    const nextVote = prevVote === type ? null : type;
 
-  const handleVote = (type) => {
-    let newLikes = likes, newDislikes = dislikes, newVote = vote;
-    if (vote === type) {
-      if (type === 'like') newLikes--;
-      else newDislikes--;
-      newVote = null;
+    let dLikes = 0;
+    let dDislikes = 0;
+    if (prevVote === 'like' && nextVote !== 'like') dLikes -= 1;
+    if (prevVote === 'dislike' && nextVote !== 'dislike') dDislikes -= 1;
+    if (nextVote === 'like' && prevVote !== 'like') dLikes += 1;
+    if (nextVote === 'dislike' && prevVote !== 'dislike') dDislikes += 1;
+
+    setVote(nextVote);
+    setLS(`${key}_vote`, nextVote);
+
+    if (isPersistent) {
+      // Optimistic global update
+      onUpdateStats(entry.id, {
+        ...stats,
+        likes: Math.max(0, likes + dLikes),
+        dislikes: Math.max(0, dislikes + dDislikes),
+      });
+
+      try {
+        const res = await fetch('/api/journal-stats', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            entryId: entry.id,
+            action: 'vote',
+            prevVote,
+            nextVote,
+          }),
+        });
+        const data = await res.json();
+        if (data?.persistent && data?.stats) {
+          onUpdateStats(entry.id, data.stats);
+        }
+      } catch {
+        // Keep optimistic UI if network briefly fails
+      }
     } else {
-      if (vote === 'like') newLikes--;
-      if (vote === 'dislike') newDislikes--;
-      if (type === 'like') newLikes++;
-      else newDislikes++;
-      newVote = type;
+      setLocalFallback((prev) => {
+        const next = {
+          ...prev,
+          likes: Math.max(0, prev.likes + dLikes),
+          dislikes: Math.max(0, prev.dislikes + dDislikes),
+        };
+        setLS(`${key}_likes`, next.likes);
+        setLS(`${key}_dislikes`, next.dislikes);
+        return next;
+      });
     }
-    setLikes(newLikes); setDislikes(newDislikes); setVote(newVote);
-    setLS(`${key}_likes`, newLikes); setLS(`${key}_dislikes`, newDislikes); setLS(`${key}_vote`, newVote);
   };
 
   /* Share */
@@ -364,12 +436,49 @@ function JournalEntry({ entry }) {
   const handleShare = async () => {
     const url = `${window.location.origin}/journal#entry-${entry.id}`;
     const text = `"${entry.title}" — Rijaul Haque's Journal`;
+    let shared = false;
+
     if (navigator.share) {
-      try { await navigator.share({ title: text, url }); } catch {}
+      try {
+        await navigator.share({ title: text, url });
+        shared = true;
+      } catch {
+        // User cancelled native share sheet
+      }
     } else {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      try {
+        await navigator.clipboard.writeText(url);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+        shared = true;
+      } catch {
+        // Clipboard unavailable
+      }
+    }
+
+    if (!shared) return;
+
+    if (isPersistent) {
+      onUpdateStats(entry.id, { ...stats, shares: shares + 1 });
+      try {
+        const res = await fetch('/api/journal-stats', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ entryId: entry.id, action: 'share' }),
+        });
+        const data = await res.json();
+        if (data?.persistent && data?.stats) {
+          onUpdateStats(entry.id, data.stats);
+        }
+      } catch {
+        // Keep optimistic UI
+      }
+    } else {
+      setLocalFallback((prev) => {
+        const next = { ...prev, shares: prev.shares + 1 };
+        setLS(`${key}_shares`, next.shares);
+        return next;
+      });
     }
   };
 
@@ -497,6 +606,7 @@ function JournalEntry({ entry }) {
           >
             <Share2 size={16} />
             <span>{copied ? 'Link Copied!' : 'Share'}</span>
+            {shares > 0 && <span className="text-xs opacity-75">({shares})</span>}
           </button>
         </div>
       </div>
@@ -510,6 +620,30 @@ function JournalEntry({ entry }) {
 /* ── Page ────────────────────────────────────────────────── */
 export default function DailyJournal() {
   const [showAdminForm, setShowAdminForm] = useState(false);
+  const [globalStats, setGlobalStats] = useState({});
+  const [isPersistent, setIsPersistent] = useState(false);
+  const [statsLoaded, setStatsLoaded] = useState(false);
+
+  useEffect(() => {
+    const ids = journalData.map((e) => e.id).join(',');
+    fetch(`/api/journal-stats?ids=${encodeURIComponent(ids)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.persistent && data?.stats) {
+          setGlobalStats(data.stats);
+          setIsPersistent(true);
+        }
+      })
+      .catch(() => {})
+      .finally(() => setStatsLoaded(true));
+  }, []);
+
+  const handleUpdateStats = useCallback((entryId, nextEntryStats) => {
+    setGlobalStats((prev) => ({
+      ...prev,
+      [String(entryId)]: nextEntryStats,
+    }));
+  }, []);
 
   return (
     <div className="w-full max-w-4xl mx-auto px-6 md:px-16 space-y-12 py-16">
@@ -549,7 +683,14 @@ export default function DailyJournal() {
 
       <div className="relative border-l-2 border-primary ml-4 md:ml-0 space-y-12 pt-8">
         {journalData.map((entry) => (
-          <JournalEntry key={entry.id} entry={entry} />
+          <JournalEntry
+            key={entry.id}
+            entry={entry}
+            remoteStats={globalStats[String(entry.id)]}
+            isPersistent={isPersistent}
+            statsLoaded={statsLoaded}
+            onUpdateStats={handleUpdateStats}
+          />
         ))}
       </div>
 
