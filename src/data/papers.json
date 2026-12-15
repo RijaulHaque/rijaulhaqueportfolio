@@ -1,13 +1,37 @@
 [
   {
-    "id": "ml-1",
-    "title": "Nothing to Show Here :(",
-    "conference": "N/A",
-    "year": 0,
-    "abstract": "N/A",
-    "pdfUrl": "#",
+    "id": "ieee-spices-2026-sensor-fusion",
+    "title": "A Sensor Fusion Approach for 3D Scene Understanding Using 2D LiDAR and RGB-D Camera",
+    "authors": [
+      "Rijaul Haque",
+      "Abhijit Boruah",
+      "Syed Moqaddarul Islam",
+      "Bhargab Kalita",
+      "Md. Rahul Amin",
+      "Jyoti Baishya",
+      "Debajit Sarma"
+    ],
+    "conference": "2026 IEEE 5th International Conference on Signal Processing, Informatics, Communication and Energy Systems (SPICES)",
+    "shortVenue": "IEEE SPICES 2026",
+    "publisher": "IEEE",
+    "location": "Kannur, India",
+    "publishedDate": "October 2026",
+    "year": 2026,
+    "pages": "1–6",
+    "doi": "10.1109/SPICES70425.2026.11789407",
+    "doiUrl": "https://doi.org/10.1109/SPICES70425.2026.11789407",
+    "ieeeUrl": "https://ieeexplore.ieee.org/document/11789407/",
+    "semanticScholarUrl": "https://www.semanticscholar.org/paper/A-Sensor-Fusion-Approach-for-3D-Scene-Understanding-Haque-Boruah/a2d479351aeea51b5806a1f9f58664cb441aeae6",
+    "abstract": "Accurate three-dimensional (3D) scene understanding is a fundamental requirement for autonomous systems, robotics, and augmented reality applications. While LiDAR offers precise long-range geometric sensing and RGB-D cameras provide rich semantic and colour-depth information, neither sensor is sufficient as a standalone perception source. This paper presents a cost-effective 3D scene understanding system that fuses data from a SLAMTEC RPLiDAR A2 M8 (a 2D LiDAR) mechanically actuated by a servo motor with an Intel RealSense D455 RGB-D camera. The system converts planar 2D LiDAR scans into 3D point clouds through a kinematic transformation pipeline, incorporating servo-angle synchronisation via linear interpolation and real-time voxel grid filtering for data optimisation. Results demonstrate that the proposed low-cost setup successfully generates geometrically coherent 3D indoor maps that capture walls, obstacles, and free space with height information, overcoming the inherent planarity limitation of 2D LiDAR. Integration of the RGB-D camera fusion node for colour-depth-enriched point clouds is presented as ongoing development.",
     "tags": [
-      "N/A"
-    ]
+      "3D Scene Understanding",
+      "Sensor Fusion",
+      "2D LiDAR",
+      "RGB-D Camera",
+      "Point Cloud Processing",
+      "Voxel Grid Filtering",
+      "Kinematic Transformation"
+    ],
+    "bibtex": "@inproceedings{haque2026sensor,\n  author={Haque, Rijaul and Boruah, Abhijit and Islam, Syed Moqaddarul and Kalita, Bhargab and Amin, Md. Rahul and Baishya, Jyoti and Sarma, Debajit},\n  booktitle={2026 IEEE 5th International Conference on Signal Processing, Informatics, Communication and Energy Systems (SPICES)},\n  title={A Sensor Fusion Approach for 3D Scene Understanding Using 2D LiDAR and RGB-D Camera},\n  year={2026},\n  pages={1-6},\n  doi={10.1109/SPICES70425.2026.11789407}\n}"
   }
 ]
